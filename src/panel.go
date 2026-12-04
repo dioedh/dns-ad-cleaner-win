@@ -148,6 +148,10 @@ func dispatchAPI(action string, arg func(int) string, args []string) (any, error
 		return configSet(arg(0), arg(1), sw)
 	case "log.tail":
 		return logTail(arg(0), arg(1))
+	case "log.info":
+		return logInfo(arg(0)), nil
+	case "log.clear":
+		return logClear(arg(0))
 	case "version":
 		return map[string]any{"ver": verStr}, nil
 	}
@@ -550,6 +554,13 @@ func configSet(key, val string, sw switches) (any, error) {
 	return map[string]any{"set": 1}, nil
 }
 
+func logFilePath(which string) string {
+	if which == "rejects" {
+		return filepath.Join(rulDir, "rejects.log")
+	}
+	return filepath.Join(logDir, "dns-filter.log")
+}
+
 func logTail(which, nStr string) (any, error) {
 	n, _ := strconv.Atoi(nStr)
 	if n < 1 {
@@ -558,17 +569,54 @@ func logTail(which, nStr string) (any, error) {
 	if n > 500 {
 		n = 500
 	}
-	f := filepath.Join(logDir, "dns-filter.log")
-	if which == "rejects" {
-		f = filepath.Join(rulDir, "rejects.log")
-	}
-	b, err := os.ReadFile(f)
+	fh, err := os.Open(logFilePath(which))
 	if err != nil {
 		return map[string]string{"b64": ""}, nil
 	}
+	defer fh.Close()
+	st, err := fh.Stat()
+	if err != nil {
+		return map[string]string{"b64": ""}, nil
+	}
+	// 只读文件尾部，避免大日志整份进内存
+	const tailMax = 512 * 1024
+	off := int64(0)
+	if st.Size() > tailMax {
+		off = st.Size() - tailMax
+	}
+	_, _ = fh.Seek(off, io.SeekStart)
+	b, _ := io.ReadAll(fh)
 	lines := strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}
 	return map[string]string{"b64": base64.StdEncoding.EncodeToString([]byte(strings.Join(lines, "\n")))}, nil
+}
+
+func logInfo(which string) any {
+	f := logFilePath(which)
+	name, lim := "处理日志", int64(maxLogSz)
+	if which == "rejects" {
+		name, lim = "拦截日志", int64(maxRejSz)
+	}
+	var size, total int64
+	if fi, err := os.Stat(f); err == nil {
+		size = fi.Size()
+		total = size
+	}
+	if fi, err := os.Stat(f + ".1"); err == nil {
+		total += fi.Size()
+	}
+	return map[string]any{"name": name, "size": size, "limit": lim, "total": total, "lines": countLines(f), "path": f}
+}
+
+func logClear(which string) (any, error) {
+	f := logFilePath(which)
+	_ = os.Remove(f + ".1")
+	fh, err := os.OpenFile(f, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	_ = fh.Close()
+	return map[string]any{"cleared": 1}, nil
 }

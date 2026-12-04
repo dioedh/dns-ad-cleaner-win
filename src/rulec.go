@@ -370,7 +370,8 @@ func compile(sw switches, jobID string, apply bool) error {
 
 	if len(rejects) > 0 {
 		rp := filepath.Join(rulDir, "rejects.log")
-		if fi, err := os.Stat(rp); err == nil && fi.Size() > 512*1024 {
+		if fi, err := os.Stat(rp); err == nil && fi.Size() > maxRejSz {
+			_ = os.Remove(rp + ".1")
 			_ = os.Rename(rp, rp+".1")
 		}
 		var sb strings.Builder
@@ -383,7 +384,16 @@ func compile(sw switches, jobID string, apply bool) error {
 			seen[key] = true
 			sb.WriteString("X\t" + r.line + "\t" + r.reason + "\n")
 		}
-		_ = os.WriteFile(rp, []byte(sb.String()), 0o644)
+		buf := []byte(sb.String())
+		// 单次写入也可能超限（规则量暴涨），按行边界截取尾部，硬性封顶
+		if int64(len(buf)) > maxRejSz {
+			cut := len(buf) - int(maxRejSz)
+			if i := strings.IndexByte(string(buf[cut:]), '\n'); i >= 0 {
+				cut += i + 1
+			}
+			buf = buf[cut:]
+		}
+		_ = os.WriteFile(rp, buf, 0o644)
 	}
 
 	logf("rulec", "编译完成：域名 %d 条，白名单 %d 条，拒绝 %d 条", cnt, len(wl), len(rejects))

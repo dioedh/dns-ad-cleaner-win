@@ -176,10 +176,15 @@ pre{background:#0a0d12;border:1px solid var(--line);border-radius:10px;padding:1
     <div class="card">
       <h3>日志</h3>
       <div class="bar" style="margin-bottom:10px">
-        <button class="btn ghost sm" data-log="main">运行日志</button>
-        <button class="btn ghost sm" data-log="rejects">被拒规则</button>
+        <button class="btn ghost sm on" data-log="main">处理日志</button>
+        <button class="btn ghost sm" data-log="rejects">拦截日志</button>
         <button class="btn ghost sm" id="btn-log-refresh">刷新</button>
+        <button class="btn ghost sm" id="btn-log-clear">清空</button>
+        <label style="display:flex;align-items:center;gap:5px;color:var(--dim);font-size:12px;white-space:nowrap">
+          <input type="checkbox" id="chk-log-auto">自动刷新
+        </label>
       </div>
+      <div id="log-meta" style="font-size:12px;color:var(--dim);margin-bottom:8px;line-height:1.5">—</div>
       <pre id="log-box">—</pre>
     </div>
   </section>

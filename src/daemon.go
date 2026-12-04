@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -234,12 +235,25 @@ func startMosdns(sw switches) error {
 	}
 	cmd := exec.Command(mosBin(), "start", "-c", filepath.Join(runDir, "config.runtime.yaml"), "-d", runDir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
-	lf, err := os.OpenFile(filepath.Join(logDir, "mosdns.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err == nil {
-		cmd.Stdout, cmd.Stderr = lf, lf
+	// 内核日志由本进程接管落盘，才能在运行中滚动，避免 mosdns.log 无限增长
+	pr, pw, perr := os.Pipe()
+	if perr == nil {
+		cmd.Stdout, cmd.Stderr = pw, pw
 	}
 	if err := cmd.Start(); err != nil {
+		if pw != nil {
+			_ = pw.Close()
+		}
+		if pr != nil {
+			_ = pr.Close()
+		}
 		return err
+	}
+	if pw != nil {
+		_ = pw.Close()
+	}
+	if pr != nil {
+		go pumpLog(pr, filepath.Join(logDir, "mosdns.log"), maxMosSz)
 	}
 	mosCmd = cmd
 	atomic.StoreInt32(&mosRunning, 1)
@@ -251,9 +265,6 @@ func startMosdns(sw switches) error {
 		// 只有「当前这一代」退出才清标志，避免旧实例的回收把新实例误判为已死
 		if atomic.LoadInt32(&mosPidCur) == int32(c.Process.Pid) {
 			atomic.StoreInt32(&mosRunning, 0)
-		}
-		if lf != nil {
-			_ = lf.Close()
 		}
 		logf("daemon", "mosdns 进程退出 pid=%d", c.Process.Pid)
 	}(cmd)
@@ -363,6 +374,9 @@ func runDaemon() {
 	for {
 		time.Sleep(5 * time.Second)
 		loop++
+		if loop%12 == 0 {
+			capLogs()
+		}
 		if fileExists(stopFile) {
 			logf("daemon", "收到停止信号，摘劫持并退出")
 			revertHijack()
@@ -595,4 +609,61 @@ func ensureDefaults() {
 	_ = os.MkdirAll(rulDir, 0o755)
 	_ = os.MkdirAll(runDir, 0o755)
 	_ = os.MkdirAll(logDir, 0o755)
+}
+
+// capLogs 是日志总闸：所有日志连同备份超过 40MB 时先清掉备份，
+// 配合各自的滚动上限，保证长期运行不会把磁盘写满。
+func capLogs() {
+	files := []string{
+		filepath.Join(logDir, "dns-filter.log"), filepath.Join(logDir, "dns-filter.log.1"),
+		filepath.Join(logDir, "mosdns.log"), filepath.Join(logDir, "mosdns.log.1"),
+		filepath.Join(rulDir, "rejects.log"), filepath.Join(rulDir, "rejects.log.1"),
+	}
+	const totalCap = 40 * 1024 * 1024
+	var total int64
+	for _, f := range files {
+		if fi, err := os.Stat(f); err == nil {
+			total += fi.Size()
+		}
+	}
+	if total <= totalCap {
+		return
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, ".1") {
+			_ = os.Remove(f)
+		}
+	}
+	logf("daemon", "日志总量 %d 字节超过总闸，已清理备份", total)
+}
+
+// pumpLog 持续消费子进程输出并按上限滚动，保证内核日志不会把磁盘写满。
+func pumpLog(r io.ReadCloser, path string, limit int64) {
+	defer r.Close()
+	br := bufio.NewReaderSize(r, 64*1024)
+	var f *os.File
+	open := func() {
+		if st, err := os.Stat(path); err == nil && st.Size() > limit {
+			_ = os.Remove(path + ".1")
+			_ = os.Rename(path, path+".1")
+		}
+		f, _ = os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	}
+	open()
+	for {
+		line, err := br.ReadString('\n')
+		if len(line) > 0 && f != nil {
+			if st, e := f.Stat(); e == nil && st.Size() > limit {
+				_ = f.Close()
+				open()
+			}
+			_, _ = f.WriteString(line)
+		}
+		if err != nil {
+			break
+		}
+	}
+	if f != nil {
+		_ = f.Close()
+	}
 }

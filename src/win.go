@@ -49,6 +49,22 @@ func procIsOurs(pid int) bool {
 	return strings.Contains(strings.ToLower(string(out)), "dnsfilter.exe")
 }
 
+// pidAliveNamed：跨完整性级别的存活判定。OpenProcess 对 SYSTEM 会话进程返回拒绝访问，
+// 此时退化为 tasklist 查询 PID 与镜像名，避免面板把正在运行的内核报成 false。
+func pidAliveNamed(pid int, exe string) bool {
+	if pid <= 0 {
+		return false
+	}
+	cmd := exec.Command("tasklist", "/FI", fmt.Sprintf("PID eq %d", pid), "/FO", "CSV", "/NH")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
+	out, err := cmd.Output()
+	if err != nil {
+		return false
+	}
+	s := strings.ToLower(string(out))
+	return strings.Contains(s, fmt.Sprintf("\"%d\"", pid)) && strings.Contains(s, strings.ToLower(exe)+".exe")
+}
+
 func ps(script string) (string, error) {
 	hdr := "$ErrorActionPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;$OutputEncoding=[Text.Encoding]::UTF8;"
 	enc := utf16.Encode([]rune(hdr + script))

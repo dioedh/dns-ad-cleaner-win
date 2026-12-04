@@ -373,21 +373,44 @@ $('btn-hours-save').addEventListener('click', async () => {
 
 /* ---------- 日志 ---------- */
 let logTarget = 'main';
+let logTimer = null;
+function fmtSize(n) {
+  n = n || 0;
+  return n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : (n / 1024).toFixed(1) + ' KB';
+}
+function syncLogBtns() {
+  document.querySelectorAll('[data-log]').forEach(b => b.classList.toggle('on', b.dataset.log === logTarget));
+}
 document.querySelectorAll('[data-log]').forEach(b => {
-  b.addEventListener('click', () => { logTarget = b.dataset.log; loadLog(logTarget); });
+  b.addEventListener('click', () => { logTarget = b.dataset.log; syncLogBtns(); loadLog(); });
 });
-async function loadLog(which) {
-  if (which) logTarget = which;
+async function loadLog() {
   const box = $('log-box');
-  box.textContent = '加载中…';
+  const meta = $('log-meta');
   try {
-    const r = await api('log.tail', logTarget === 'rejects' ? 'rejects' : 'main', '200');
-    const txt = atobLines(r.data.b64 || '');
-    box.textContent = txt || '（暂无内容）';
+    const r = await api('log.tail', logTarget, '200');
+    const i = await api('log.info', logTarget);
+    const d = i.data || {};
+    box.textContent = atobLines(r.data.b64 || '') || '（暂无内容）';
     box.scrollTop = box.scrollHeight;
+    meta.textContent = d.name + ' · 当前 ' + fmtSize(d.size) + ' / 上限 ' + fmtSize(d.limit) +
+      ' · 含备份共 ' + fmtSize(d.total) + ' · ' + (d.lines || 0) + ' 行';
   } catch (e) { box.textContent = e.message; }
 }
 $('btn-log-refresh').addEventListener('click', () => loadLog());
+$('btn-log-clear').addEventListener('click', async () => {
+  if (!confirm('清空当前日志及其备份？')) return;
+  try { await api('log.clear', logTarget); toast('已清空'); loadLog(); } catch (e) { toast(e.message, 3000); }
+});
+$('chk-log-auto').addEventListener('change', e => {
+  if (logTimer) { clearInterval(logTimer); logTimer = null; }
+  if (e.target.checked) {
+    logTimer = setInterval(() => {
+      if ($('tab-logs').classList.contains('on')) loadLog();
+    }, 5000);
+  }
+});
+syncLogBtns();
 
 /* ---------- 启动 ---------- */
 window.addEventListener('load', () => {

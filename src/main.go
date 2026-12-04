@@ -12,8 +12,10 @@ import (
 
 const (
 	appName  = "DNS 广告净化器"
-	verStr   = "v1.1.3"
-	maxLogSz = 2 * 1024 * 1024
+	verStr   = "v1.1.4"
+	maxLogSz = 4 * 1024 * 1024 // 处理日志上限，滚动保留 1 份备份
+	maxRejSz = 2 * 1024 * 1024 // 拦截日志上限
+	maxMosSz = 8 * 1024 * 1024 // 内核日志上限
 )
 
 var (
@@ -199,7 +201,12 @@ func mosPidFromFile() int {
 }
 
 func mosAliveExternal() bool {
-	return pidAlive(mosPidFromFile())
+	pid := mosPidFromFile()
+	if pidAlive(pid) {
+		return true
+	}
+	// SYSTEM 会话的内核无法用 OpenProcess(0x1000) 打开（拒绝访问），用 tasklist 兜底
+	return pidAliveNamed(pid, "mosdns")
 }
 
 func buildStatus(sw switches) map[string]any {
