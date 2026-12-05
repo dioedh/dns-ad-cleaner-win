@@ -1,6 +1,4 @@
 # 打包与运维脚本只留本地，不进仓库
-setup/build.ps1
-setup/make_payload.ps1
 *.zip
 .gocache/
 dist/

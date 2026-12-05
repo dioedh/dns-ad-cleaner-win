@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -13,9 +13,9 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("DNS 广告净化器")]
 [assembly: AssemblyDescription("DNS 域名层广告拦截，内置 mosdns，无 VPN")]
 [assembly: AssemblyCompany("Delete&")]
-[assembly: AssemblyVersion("1.1.3.0")]
-[assembly: AssemblyFileVersion("1.1.3.0")]
-[assembly: AssemblyInformationalVersion("1.1.3")]
+[assembly: AssemblyVersion("1.1.6.0")]
+[assembly: AssemblyFileVersion("1.1.6.0")]
+[assembly: AssemblyInformationalVersion("1.1.6")]
 
 namespace DnsFilterSetup
 {
@@ -25,7 +25,7 @@ namespace DnsFilterSetup
         public const string TaskName = "DNSFilter-PC";
         public const string TrayTaskName = "DNSFilter-PC-Tray";
         public const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DNSFilter-PC";
-        public const string Ver = "1.1.3";
+        public const string Ver = "1.1.6";
         public const string ShortcutName = "DNS 广告净化器.lnk";
         public const string PanelUrl = "http://127.0.0.1:8099/";
 

@@ -24,9 +24,36 @@ func startPanelServer() (*http.Server, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/cgi-bin/api", apiHandler)
 	mux.Handle("/", http.FileServer(http.Dir(filepath.Join(rootDir, "webroot"))))
-	srv := &http.Server{Handler: mux}
+	// 只接受回环主机名，挡住 DNS rebinding；同时补基础安全响应头
+	guard := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'")
+		if !panelHostOK(r.Host) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+	srv := &http.Server{Handler: guard}
 	go func() { _ = srv.Serve(ln) }()
 	return srv, nil
+}
+
+// panelHostOK 限定回环地址，防止外部域名解析到 127.0.0.1 后直接调用面板。
+func panelHostOK(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	return h == "127.0.0.1:8099" || h == "localhost:8099" || h == "[::1]:8099"
+}
+
+// panelOriginOK 拒绝跨站页面发起的调用；同源请求不带 Origin 时放行。
+func panelOriginOK(o string) bool {
+	o = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(o), "/"))
+	if o == "" {
+		return true
+	}
+	return o == "http://127.0.0.1:8099" || o == "http://localhost:8099" || o == "http://[::1]:8099"
 }
 
 func runPanel() {
@@ -70,11 +97,21 @@ func panelAlive() bool {
 		return false
 	}
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	return strings.Contains(string(b), "DNS Filter")
+	return strings.Contains(string(b), "app.js")
 }
 
 func apiHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_, _ = w.Write([]byte(`{"ok":false,"msg":"method not allowed"}`))
+		return
+	}
+	if !panelOriginOK(r.Header.Get("Origin")) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"ok":false,"msg":"forbidden"}`))
+		return
+	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 8<<20))
 	lines := strings.Split(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n")
 	action := strings.TrimSpace(lines[0])
@@ -146,6 +183,14 @@ func dispatchAPI(action string, arg func(int) string, args []string) (any, error
 		return configGet(sw), nil
 	case "config.set":
 		return configSet(arg(0), arg(1), sw)
+	case "config.export":
+		return configExportDialog()
+	case "config.exportPath":
+		return configExport(arg(0))
+	case "config.import":
+		return configImportDialog()
+	case "config.importPath":
+		return configImport(arg(0))
 	case "log.tail":
 		return logTail(arg(0), arg(1))
 	case "log.info":

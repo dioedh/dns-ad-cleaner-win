@@ -12,7 +12,7 @@ import (
 
 const (
 	appName  = "DNS 广告净化器"
-	verStr   = "v1.1.4"
+	verStr   = "v1.1.6"
 	maxLogSz = 4 * 1024 * 1024 // 处理日志上限，滚动保留 1 份备份
 	maxRejSz = 2 * 1024 * 1024 // 拦截日志上限
 	maxMosSz = 8 * 1024 * 1024 // 内核日志上限

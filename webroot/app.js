@@ -412,6 +412,45 @@ $('chk-log-auto').addEventListener('change', e => {
 });
 syncLogBtns();
 
+/* ---------- 配置备份：调 Windows 原生文件对话框 ---------- */
+$('btn-cfg-export').addEventListener('click', async () => {
+  const btn = $('btn-cfg-export');
+  btn.disabled = true;
+  $('cfg-line').textContent = '正在打开保存对话框…';
+  try {
+    const r = await api('config.export');
+    const d = r.data || {};
+    $('cfg-line').textContent = '已导出 ' + (d.files || 0) + ' 个文件 → ' + (d.path || '');
+    toast('配置已导出');
+  } catch (e) {
+    $('cfg-line').textContent = '';
+    toast(e.message, 3600);
+  } finally { btn.disabled = false; }
+});
+
+$('btn-cfg-import').addEventListener('click', async () => {
+  const btn = $('btn-cfg-import');
+  btn.disabled = true;
+  $('cfg-line').textContent = '正在打开选择对话框…';
+  try {
+    const r = await api('config.import');
+    const d = r.data || {};
+    $('cfg-line').textContent = '已导入 ' + (d.files || 0) + ' 个文件，旧配置已备份';
+    toast('导入完成，正在重建规则…');
+    try {
+      const j = await api('job.status', '');
+      const id = j.data && j.data.id;
+      await api('recompile');
+      await sleep(800);
+      loadStatus();
+      toast('配置已生效');
+    } catch (_) { }
+  } catch (e) {
+    $('cfg-line').textContent = '';
+    toast(e.message, 3600);
+  } finally { btn.disabled = false; }
+});
+
 /* ---------- 启动 ---------- */
 window.addEventListener('load', () => {
   loadStatus();

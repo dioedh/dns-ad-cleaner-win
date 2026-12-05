@@ -170,6 +170,15 @@ pre{background:#0a0d12;border:1px solid var(--line);border-radius:10px;padding:1
       <div class="row"><div class="grow"><div class="nm">跟随系统 DNS</div><div class="sub">未命中黑名单的域名交给当前网络下发的 DNS 解析</div></div><span id="up-current" style="color:#7c8aa5;font-size:13px">读取中…</span></div>
       <div class="hint">换了 WiFi 或开关移动数据会自动适配，无需手动设置。命中的广告域名直接拦截，不经过上游。</div>
     </div>
+    <div class="card">
+      <h3>配置备份</h3>
+      <div class="hint" style="margin-bottom:10px">把订阅列表、白名单、手动规则、上游、开关打包成一个 zip；导入时自己挑文件，覆盖前会自动留一份旧配置。</div>
+      <div class="bar">
+        <button class="btn" id="btn-cfg-export">导出配置</button>
+        <button class="btn ghost" id="btn-cfg-import">导入配置</button>
+      </div>
+      <div class="hint" id="cfg-line"></div>
+    </div>
   </section>
 
   <section id="tab-logs">
